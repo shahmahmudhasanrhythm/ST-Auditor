@@ -31,7 +31,8 @@ import pandas as pd
 
 from .auditor import Auditor
 from .crossfit import AuditTable
-from .metrics import _groups, ranking_metrics, risk_coverage_curve, selective_correlation
+from .metrics import (_groups, paired_bootstrap, per_group_metrics, ranking_metrics,
+                      risk_coverage_curve, selective_correlation)
 from .router import route
 
 BASELINES = {
@@ -91,6 +92,18 @@ def run_benchmark(tables: list[AuditTable], seed: int = 0, auditor_kwargs: dict 
             m = ranking_metrics(rows, s, seed=seed, groups=groups)
             m.update(selective_correlation(rows, s, seed=seed, groups=groups))
             rank[nm] = m
+        # paired, per-gene comparison of the auditor with the key baselines
+        best = max((nm for nm in BASELINES if nm != "predicted_level"),
+                   key=lambda nm: rank[nm]["within_auroc"])
+        pg = {nm: per_group_metrics(rows, scores[nm], groups, seed=seed)
+              for nm in ("auditor", "predicted_level", best)}
+        compare = {}
+        for base in ("predicted_level", best):
+            compare[base] = {m: paired_bootstrap(pg["auditor"][m], pg[base][m],
+                                                 clusters=pg["auditor"]["gene"], seed=seed)
+                             for m in ("auroc", "aurc_gain")}
+        compare["best_other"] = best
+
         curves = {nm: risk_coverage_curve(rows, scores[nm], seed=seed, groups=groups)[1].tolist()
                   for nm in ("auditor", "predicted_level", "disagreement", "random")}
         curves["coverage"] = risk_coverage_curve(rows, scores["random"], groups=groups[:1])[0].tolist()
@@ -102,11 +115,53 @@ def run_benchmark(tables: list[AuditTable], seed: int = 0, auditor_kwargs: dict 
             "n_folds": int(len(np.unique(t.spot_fold))),
             "ranking": rank,
             "routing": route(t, aud[t.task]).to_dict(orient="records"),
+            "compare": compare,
             "curves": curves,
         }
         results["tasks"][t.task]["_scores"] = aud[t.task]  # kept in memory, not saved
+        results["tasks"][t.task]["_pg"] = pg
     results["summary"] = summarise(results)
+    results["pooled"] = _pooled(results, seed)
     return results
+
+
+def _pooled(results: dict, seed: int) -> dict:
+    """Auditor vs predicted_level over the genes of ALL held-out tasks together."""
+    out = {}
+    tasks = results["tasks"]
+    cl = np.concatenate([[f"{t}|{g}" for g in r["_pg"]["auditor"]["gene"]] for t, r in tasks.items()])
+    for m in ("auroc", "aurc_gain"):
+        a = np.concatenate([r["_pg"]["auditor"][m] for r in tasks.values()])
+        b = np.concatenate([r["_pg"]["predicted_level"][m] for r in tasks.values()])
+        out[m] = paired_bootstrap(a, b, clusters=cl, seed=seed)
+    return out
+
+
+def _ci(c: dict) -> str:
+    sign = "+" if c["diff"] >= 0 else ""
+    return f"{sign}{c['diff']:.3f} [{c['lo']:+.3f}, {c['hi']:+.3f}]"
+
+
+def per_task_markdown(results: dict) -> str:
+    """One row per held-out organ: does the auditor beat the baselines there?"""
+    lines = ["### Per held-out task (95% CI, resampling genes)", "",
+             "| held-out task | auditor AUROC | predicted level AUROC | auditor − predicted level, AUROC | "
+             "auditor − predicted level, AURC gain | best other baseline | auditor − it, AUROC |",
+             "|---|---|---|---|---|---|---|"]
+    wins = 0
+    for task, r in results["tasks"].items():
+        c, best = r["compare"], r["compare"]["best_other"]
+        rk = r["ranking"]
+        win = c["predicted_level"]["auroc"]["lo"] > 0
+        wins += win
+        lines.append(f"| {task} | {rk['auditor']['within_auroc']:.3f} | {rk['predicted_level']['within_auroc']:.3f} | "
+                     f"{_ci(c['predicted_level']['auroc'])}{' ✅' if win else ''} | {_ci(c['predicted_level']['aurc_gain'])} | "
+                     f"{best} ({rk[best]['within_auroc']:.3f}) | {_ci(c[best]['auroc'])} |")
+    n = len(results["tasks"])
+    p = results["pooled"]
+    lines += ["", f"**The auditor beats predicted level (95% CI above 0) on {wins} of {n} held-out tasks.** "
+              f"All tasks pooled: AUROC {_ci(p['auroc'])}, AURC gain {_ci(p['aurc_gain'])}.", ""]
+    return "\n".join(lines)
 
 
 def summarise(results: dict) -> pd.DataFrame:
@@ -121,7 +176,7 @@ def summarise(results: dict) -> pd.DataFrame:
 
 
 def to_markdown(results: dict) -> str:
-    lines = [f"Protocol: **{results['protocol']}**", ""]
+    lines = [f"Protocol: **{results['protocol']}**", "", per_task_markdown(results)]
     s = results["summary"].copy()
     lines += ["### Trust-score quality (mean over tasks)", "",
               "| score | within-gene AUROC | within-gene Spearman | AURC gain | error kept / all (top 50%) |",
@@ -140,7 +195,7 @@ def to_markdown(results: dict) -> str:
 
 
 def save_results(results: dict, path: str) -> None:
-    clean = {"protocol": results["protocol"],
+    clean = {"protocol": results["protocol"], "pooled": results["pooled"],
              "summary": results["summary"].reset_index().to_dict(orient="records"),
              "tasks": {k: {kk: vv for kk, vv in v.items() if not kk.startswith("_")}
                        for k, v in results["tasks"].items()}}

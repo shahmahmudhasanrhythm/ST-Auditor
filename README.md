@@ -39,6 +39,25 @@ Because of that, **one auditor trained on some organs can audit a new organ with
 
 ## Results so far
 
+### First real run: HEST-Benchmark (preliminary)
+
+Three organs (breast IDC, prostate PRAD, colon COAD). ResNet-50 image features. Leave-one-organ-out: the auditor is trained on two organs and audits the third, which it has never seen.
+
+| trust score | within-gene AUROC ↑ | AURC gain ↑ | error of top-50% kept ↓ |
+|---|---|---|---|
+| **ST-Auditor** | **0.647** | **0.315** | **0.795** |
+| predicted level (the NeurIPS bar) | 0.612 | 0.212 | 0.837 |
+| neighbour residual | 0.584 | 0.162 | 0.897 |
+| knn distance (out-of-distribution) | 0.584 | 0.189 | 0.885 |
+| model disagreement | 0.566 | 0.119 | 0.924 |
+| random | 0.500 | 0.000 | 1.000 |
+
+On real tissue, "predicted level" is the strongest simple baseline, which matches the NeurIPS finding. The auditor still beats it on every metric: about 50% more AURC gain.
+
+**Caveats:** only 3 organs and one run, the predictors use generic ResNet-50 features, and there are no confidence intervals yet. The all-organ run, with per-organ 95% confidence intervals, is next.
+
+### Synthetic organs
+
 > ⚠️ **These are synthetic results.** They show that the pipeline works and that it finds failure modes that were planted on purpose. The real test is HEST-Benchmark (next section).
 
 Five synthetic organs, leave-one-organ-out: the auditor is trained on 4 organs and tested on the 5th.

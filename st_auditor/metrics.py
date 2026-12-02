@@ -45,6 +45,55 @@ def aurc(err: np.ndarray, rank: np.ndarray) -> float:
     return float(np.mean(np.cumsum(e) / np.arange(1, len(e) + 1)))
 
 
+def per_group_metrics(rows: pd.DataFrame, score: np.ndarray, groups, bad_q: float = 0.8,
+                      seed: int = 0) -> dict[str, np.ndarray]:
+    """Within-gene AUROC and AURC gain for every (gene, predictor) group.
+
+    One value per group (NaN where undefined), in the order of `groups`, so two
+    scores can be compared group by group (a *paired* comparison).
+    """
+    rng = np.random.default_rng(seed)
+    err = rows["err"].to_numpy()
+    au = np.full(len(groups), np.nan)
+    gain = np.full(len(groups), np.nan)
+    for k, idx in enumerate(groups):
+        e, r = err[idx], _ranks(score[idx], rng)
+        if len(idx) < 10 or np.ptp(e) == 0:
+            continue
+        bad = e > np.quantile(e, bad_q)
+        if 0 < bad.sum() < len(bad):
+            au[k] = roc_auc_score(bad, r)
+        rand, best = e.mean(), aurc(e, e)
+        if rand - best > 1e-12:
+            gain[k] = (rand - aurc(e, r)) / (rand - best)
+    gene = np.array([rows["gene"].to_numpy()[idx[0]] for idx in groups])
+    return {"auroc": au, "aurc_gain": gain, "gene": gene}
+
+
+def paired_bootstrap(a: np.ndarray, b: np.ndarray, clusters=None, n_boot: int = 2000,
+                     seed: int = 0) -> dict:
+    """Mean of (a - b), with a 95% bootstrap confidence interval.
+
+    `clusters` (e.g. the gene of each group): the same gene appears once per
+    predictor, and those values are not independent. So differences are first
+    averaged within each cluster, and whole clusters are resampled. If the whole
+    interval is above 0, a beats b with ~95% confidence on this data.
+    """
+    d = (np.asarray(a, dtype=float) - np.asarray(b, dtype=float))
+    ok = np.isfinite(d)
+    if clusters is not None:
+        cl = np.asarray(clusters)[ok]
+        d = pd.Series(d[ok]).groupby(cl).mean().to_numpy()
+    else:
+        d = d[ok]
+    if len(d) == 0:
+        return {"diff": float("nan"), "lo": float("nan"), "hi": float("nan"), "n": 0}
+    rng = np.random.default_rng(seed)
+    boots = d[rng.integers(0, len(d), size=(n_boot, len(d)))].mean(1)
+    lo, hi = np.percentile(boots, [2.5, 97.5])
+    return {"diff": float(d.mean()), "lo": float(lo), "hi": float(hi), "n": int(len(d))}
+
+
 def ranking_metrics(rows: pd.DataFrame, score: np.ndarray, bad_q: float = 0.8,
                     seed: int = 0, groups=None) -> dict:
     rng = np.random.default_rng(seed)

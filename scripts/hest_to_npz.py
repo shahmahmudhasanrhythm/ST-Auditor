@@ -127,6 +127,13 @@ def convert_task(root, task, encoder_name, encode, out_dir, max_spots, batch, se
     print(f"wrote {path}: {t.n_spots} spots, {t.n_genes} genes, {len(t.patients)} patient groups")
 
 
+def list_remote_tasks() -> list[str]:
+    """Task folders in the HEST-Benchmark repo (those that contain splits/)."""
+    from huggingface_hub import HfApi
+    files = HfApi().list_repo_files("MahmoodLab/hest-bench", repo_type="dataset")
+    return sorted({f.split("/")[0] for f in files if "/splits/" in f})
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default="hest_bench", help="where HEST-Benchmark is (or will be) stored")
@@ -134,28 +141,44 @@ def main():
     ap.add_argument("--encoder", default="resnet50", choices=sorted(ENCODERS))
     ap.add_argument("--out", default="data")
     ap.add_argument("--download", action="store_true")
+    ap.add_argument("--cleanup", action="store_true",
+                    help="delete each task's raw download after converting it (saves disk)")
     ap.add_argument("--max-spots", type=int, default=4000, help="random spots kept per slide (0 = all)")
     ap.add_argument("--batch", type=int, default=128)
     ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args()
 
-    if a.download:
-        from huggingface_hub import snapshot_download
-        allow = None if a.tasks == ["all"] else [f"{t}/*" for t in a.tasks]
-        snapshot_download(repo_id="MahmoodLab/hest-bench", repo_type="dataset", local_dir=a.root,
-                          allow_patterns=allow, ignore_patterns=["fm_v1/*"])
     tasks = a.tasks
     if tasks == ["all"]:
-        tasks = sorted(d for d in os.listdir(a.root)
-                       if os.path.isdir(os.path.join(a.root, d, "splits")))
+        tasks = list_remote_tasks() if a.download else sorted(
+            d for d in os.listdir(a.root) if os.path.isdir(os.path.join(a.root, d, "splits")))
     print("tasks:", tasks)
+
+    import shutil
 
     import torch
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    print("device:", device)
     encode = load_encoder(a.encoder, device)
     os.makedirs(a.out, exist_ok=True)
     for t in tasks:
-        convert_task(a.root, t, a.encoder, encode, a.out, a.max_spots, a.batch, a.seed)
+        out_path = os.path.join(a.out, f"{t}_{a.encoder}.npz")
+        if os.path.exists(out_path):
+            print(f"{t}: {out_path} already exists, skipping")
+            continue
+        try:
+            if a.download:
+                from huggingface_hub import snapshot_download
+                print(f"{t}: downloading ...")
+                snapshot_download(repo_id="MahmoodLab/hest-bench", repo_type="dataset",
+                                  local_dir=a.root, allow_patterns=[f"{t}/*"])
+            convert_task(a.root, t, a.encoder, encode, a.out, a.max_spots, a.batch, a.seed)
+        except Exception as e:  # one broken task should not stop the others
+            print(f"!! {t} failed: {type(e).__name__}: {e}")
+        finally:
+            if a.cleanup and os.path.isdir(os.path.join(a.root, t)):
+                shutil.rmtree(os.path.join(a.root, t))
+                print(f"{t}: deleted raw files")
 
 
 if __name__ == "__main__":

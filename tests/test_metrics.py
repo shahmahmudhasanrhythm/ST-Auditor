@@ -34,3 +34,13 @@ def test_keeping_trusted_spots_reduces_error():
     assert s["err_top50"] < 0.5
     cov, curve = risk_coverage_curve(r, r["err"].to_numpy())
     assert np.all(np.diff(curve) >= -1e-9) and abs(curve[-1] - 1) < 1e-6
+
+
+def test_paired_bootstrap():
+    from st_auditor.metrics import paired_bootstrap
+    rng = np.random.default_rng(0)
+    a = rng.normal(0.1, 0.05, 200)
+    ci = paired_bootstrap(a, np.zeros(200))
+    assert ci["lo"] > 0 and ci["lo"] < ci["diff"] < ci["hi"]
+    same = paired_bootstrap(a, a)
+    assert same["diff"] == 0

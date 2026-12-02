@@ -2,6 +2,18 @@
 
 Protocol: **leave-one-task-out**
 
+### Per held-out task (95% CI, resampling genes)
+
+| held-out task | auditor AUROC | predicted level AUROC | auditor − predicted level, AUROC | auditor − predicted level, AURC gain | best other baseline | auditor − it, AUROC |
+|---|---|---|---|---|---|---|
+| organ0 | 0.598 | 0.508 | +0.089 [+0.052, +0.126] ✅ | +0.245 [+0.190, +0.299] | neighbour_residual (0.558) | +0.039 [+0.025, +0.055] |
+| organ1 | 0.601 | 0.519 | +0.082 [+0.053, +0.109] ✅ | +0.185 [+0.141, +0.229] | neighbour_residual (0.554) | +0.047 [+0.039, +0.055] |
+| organ2 | 0.586 | 0.489 | +0.097 [+0.065, +0.129] ✅ | +0.214 [+0.164, +0.266] | neighbour_residual (0.551) | +0.036 [+0.027, +0.044] |
+| organ3 | 0.587 | 0.496 | +0.090 [+0.056, +0.124] ✅ | +0.212 [+0.174, +0.253] | neighbour_residual (0.545) | +0.042 [+0.027, +0.057] |
+| organ4 | 0.594 | 0.518 | +0.075 [+0.043, +0.107] ✅ | +0.216 [+0.168, +0.269] | disagreement (0.556) | +0.038 [+0.019, +0.058] |
+
+**The auditor beats predicted level (95% CI above 0) on 5 of 5 held-out tasks.** All tasks pooled: AUROC +0.087 [+0.072, +0.102], AURC gain +0.215 [+0.193, +0.236].
+
 ### Trust-score quality (mean over tasks)
 
 | score | within-gene AUROC | within-gene Spearman | AURC gain | error kept / all (top 50%) |
@@ -84,7 +96,7 @@ Protocol: **leave-one-task-out**
 
 ![Risk-coverage](risk_coverage.png)
 
-_Run time: 99 s, seed 0._
+_Run time: 113 s, seed 0._
 
 ### Did it find the planted failures? (held-out organ 'organ0')
 
