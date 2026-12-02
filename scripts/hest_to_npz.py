@@ -66,6 +66,25 @@ def load_encoder(name, device):
     return encode
 
 
+def _read_rows(dset, take, block=2048):
+    """Read rows `take` (sorted) from an h5 dataset.
+
+    h5py is very slow at picking thousands of scattered rows (f[...][idx]), so read
+    the file in contiguous blocks and keep only the wanted rows from each block.
+    """
+    n = dset.shape[0]
+    if len(take) == n:
+        return dset[:]
+    out, pos = [], 0
+    for start in range(0, n, block):
+        stop = min(start + block, n)
+        j = np.searchsorted(take, stop)
+        if j > pos:
+            out.append(dset[start:stop][take[pos:j] - start])
+            pos = j
+    return np.concatenate(out)
+
+
 def read_sample(root, row, genes, max_spots, rng):
     import anndata
     import h5py
@@ -78,7 +97,7 @@ def read_sample(root, row, genes, max_spots, rng):
         take = np.arange(len(bc))
         if max_spots and len(take) > max_spots:
             take = np.sort(rng.choice(len(take), size=max_spots, replace=False))
-        imgs = f[k_img][:] if len(take) == len(bc) else f[k_img][take]  # h5py needs sorted indices
+        imgs = _read_rows(f[k_img], take)
     bc, coords = bc[take], coords[take]
 
     ad = anndata.read_h5ad(os.path.join(root, row["expr_path"]))
