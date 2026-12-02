@@ -59,6 +59,31 @@ class AuditTable:
     preds: dict[str, np.ndarray]  # out-of-fold predictions per predictor
     spot_fold: np.ndarray
     meta: dict = field(default_factory=dict)
+    nbr: np.ndarray | None = None  # (n_spots, k) spatial neighbours on the same slide
+
+
+def smooth_over_neighbours(table: "AuditTable", values: np.ndarray, k: int = 6) -> np.ndarray:
+    """Average a per-row value with the same gene & predictor at the k neighbouring spots.
+
+    Neighbours are on the same slide, so they are in the same fold: no information
+    crosses between training and test patients.
+    """
+    if table.nbr is None or k <= 0:
+        return np.asarray(values, dtype=np.float32)
+    rows = table.rows
+    n, g = table.Y.shape
+    pid = rows["predictor"].astype(str).map({nm: i for i, nm in enumerate(table.predictor_names)}).to_numpy()
+    spot, gene = rows["spot"].to_numpy(), rows["gene"].to_numpy()
+    cube = np.full((n, g, len(table.predictor_names)), np.nan, dtype=np.float32)
+    cube[spot, gene, pid] = values
+    nb = table.nbr[:, :k]
+    total = np.nan_to_num(cube).copy()
+    count = np.isfinite(cube).astype(np.float32)
+    for j in range(nb.shape[1]):
+        c = cube[nb[:, j]]
+        total += np.nan_to_num(c)
+        count += np.isfinite(c)
+    return (total / np.maximum(count, 1))[spot, gene, pid]
 
 
 def _inner_oof(X, ctx, Y, groups, seed):
@@ -184,4 +209,4 @@ def build_audit_table(
     rows[float_cols] = rows[float_cols].astype(np.float32)
     rows["predictor"] = rows["predictor"].astype("category")
     return AuditTable(task.name, list(task.genes), names, rows, task.X, task.Y,
-                      preds, spot_fold, dict(task.meta))
+                      preds, spot_fold, dict(task.meta), nbr)

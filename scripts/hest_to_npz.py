@@ -37,6 +37,9 @@ ENCODERS = {
     "resnet50": ("resnet50.tv_in1k", {}, (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)),
     "uni": ("hf-hub:MahmoodLab/uni", {"init_values": 1e-5, "dynamic_img_size": True},
             (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)),
+    # H-optimus-0 is gated too; its model card gives these normalisation values.
+    "hoptimus0": ("hf-hub:bioptimus/H-optimus-0", {"init_values": 1e-5, "dynamic_img_size": False},
+                  (0.707223, 0.578729, 0.703617), (0.211883, 0.230117, 0.177517)),
 }
 
 

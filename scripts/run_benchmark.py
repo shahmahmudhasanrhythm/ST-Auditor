@@ -29,6 +29,7 @@ def main():
     ap.add_argument("--folds", type=int, default=5)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--title", default="HEST-Benchmark")
+    ap.add_argument("--no-ablation", action="store_true", help="skip the auditor-version comparison (faster)")
     ap.add_argument("--max-spots-per-task", type=int, default=0,
                     help="randomly keep at most this many spots per task (0 = all); lowers RAM use")
     a = ap.parse_args()
@@ -42,7 +43,7 @@ def main():
         print(f"{t.name}: {t.n_spots} spots, {t.n_genes} genes, {len(t.patients)} patient groups, "
               f"{t.X.shape[1]}-d image features")
         tables.append(build_audit_table(t, a.predictors, n_folds=a.folds, seed=a.seed, verbose=True))
-    run_and_report(tables, a.out, a.title, seed=a.seed)
+    run_and_report(tables, a.out, a.title, seed=a.seed, ablation=not a.no_ablation)
 
 
 if __name__ == "__main__":

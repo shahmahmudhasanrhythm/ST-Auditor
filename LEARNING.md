@@ -71,6 +71,15 @@ The auditor never sees gene or organ names, which is why it can transfer to new 
 - **A single organ isn't enough.** An auditor trained on one tiny organ was no better than random on another. With 2+ organs it transfers. **Lesson:** the scale and diversity of training data matter more than the model.
 - **Routing didn't help.** Picking the most-trusted model per spot didn't beat simply averaging the models. **Lesson:** report negative results; they tell you where to look next.
 
+## 9. v0.2: making the auditor better, honestly
+
+- **Smoothing the target.** If most of a single spot's error is luck, then teaching the auditor to predict it teaches it to chase noise. Averaging over neighbours keeps the part that can be learned: "this *region* is hard".
+- **Rank targets.** We judge the auditor on ranking *within each gene*, so we train it on that ranking. Choosing a training target that matches the evaluation is a general ML trick.
+- **The fairer bar.** We smooth the auditor's map, so we also smooth the baseline's map. Otherwise a win might only show that smoothing helps, not that the auditor does. Always ask: *would the baseline get the same boost?*
+- **Pre-registration and ablation.** The default settings were chosen before seeing real results. The ablation table then shows each upgrade's effect on the same data. If you instead picked whichever setting scored best on the test organs, you would be overfitting to the test set, which is the same mistake as leakage, made one level up.
+
+**Exercise:** in `results/synthetic/report.md`, which upgrade helped most? Then check whether the same is true in the HEST report. If synthetic and real data disagree, which one should you believe?
+
 ## Words to know
 
-cross-fitting / out-of-fold · leakage · patient-level split · within-group ranking · AUROC · risk-coverage / selective prediction · AURC · restriction of range · gradient boosting · domain shift / out-of-distribution
+cross-fitting / out-of-fold · leakage · ablation · pre-registration · patient-level split · within-group ranking · AUROC · risk-coverage / selective prediction · AURC · restriction of range · gradient boosting · domain shift / out-of-distribution

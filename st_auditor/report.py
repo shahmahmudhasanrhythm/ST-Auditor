@@ -9,10 +9,10 @@ from .plots import auroc_bars, risk_coverage
 
 
 def run_and_report(tables, out_dir: str, title: str, seed: int = 0, ceiling: float | None = None,
-                   extra_md: str = "", verbose: bool = True) -> dict:
+                   extra_md: str = "", verbose: bool = True, ablation: bool = True) -> dict:
     os.makedirs(out_dir, exist_ok=True)
     t0 = time.time()
-    res = run_benchmark(tables, seed=seed, verbose=verbose)
+    res = run_benchmark(tables, seed=seed, verbose=verbose, ablation=ablation)
     save_results(res, os.path.join(out_dir, "results.json"))
 
     auroc_bars(res["summary"], os.path.join(out_dir, "auroc.png"), ceiling=ceiling,
@@ -28,5 +28,7 @@ def run_and_report(tables, out_dir: str, title: str, seed: int = 0, ceiling: flo
         f.write("\n".join(md))
     if verbose:
         print(res["summary"].round(3).to_string())
+        if "ablation" in res:
+            print(res["ablation"].to_string(index=False))
         print(f"wrote {out_dir}/report.md")
     return res

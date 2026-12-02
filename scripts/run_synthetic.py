@@ -41,7 +41,7 @@ def planted_failures(table, score) -> pd.DataFrame:
     region = np.array(table.meta["region_names"])[table.meta["region"][rows["spot"].to_numpy()]]
     kind = table.meta["gene_kind"][rows["gene"].to_numpy()]
     df = pd.DataFrame({"gene kind": kind, "region": region,
-                       "real error": rows["err"].to_numpy(), "auditor's estimate": score})
+                       "real error": rows["err"].to_numpy(), "auditor's estimate (rank 0-1)": score})
     return df.groupby(["gene kind", "region"]).mean().round(3)
 
 

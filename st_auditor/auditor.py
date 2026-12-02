@@ -16,14 +16,29 @@ expect a big error").
 The auditor never sees gene *names* or task names, only descriptions of them.
 That is what lets one auditor, trained on some organs, audit a new organ with
 genes it has never seen.
+
+Three upgrades, each switchable (the defaults were fixed BEFORE seeing their
+effect on real data, so the headline result is not cherry-picked):
+
+    smooth_k=6       train on the error averaged with the 6 neighbouring spots.
+                     A single spot's error is mostly counting noise; its
+                     neighbourhood's error is what the auditor can actually learn.
+    target="rank"    train on each error's rank (0..1) within its gene (all models together),
+                     which is exactly how the auditor is judged (within-gene
+                     ranking), and makes all genes and organs comparable.
+    post_smooth=True average the final trust scores over neighbouring spots,
+                     giving a smoother, less noisy trust map.
+
+Auditor(target="log", smooth_k=0, post_smooth=False) is the original v0.1 auditor.
 """
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
 from sklearn.decomposition import PCA
 from sklearn.ensemble import HistGradientBoostingRegressor
 
-from .crossfit import DESCRIPTORS, AuditTable
+from .crossfit import DESCRIPTORS, AuditTable, smooth_over_neighbours
 
 
 def _standardise(X):
@@ -33,7 +48,11 @@ def _standardise(X):
 class Auditor:
     def __init__(self, n_pcs: int = 8, max_rows: int = 400_000, seed: int = 0,
                  max_iter: int = 300, learning_rate: float = 0.08,
-                 max_leaf_nodes: int = 31, use_image: bool = True):
+                 max_leaf_nodes: int = 31, use_image: bool = True,
+                 target: str = "rank", smooth_k: int = 6, post_smooth: bool = True):
+        if target not in ("log", "rank"):
+            raise ValueError("target must be 'log' or 'rank'")
+        self.target, self.smooth_k, self.post_smooth = target, smooth_k, post_smooth
         self.n_pcs = n_pcs
         self.max_rows = max_rows
         self.seed = seed
@@ -89,7 +108,7 @@ class Auditor:
             n = len(t.rows)
             idx = rng.choice(n, size=min(per_table, n), replace=False)
             Xs.append(self._design(t, idx))
-            ys.append(np.log1p(t.rows["err"].to_numpy(np.float32)[idx]))
+            ys.append(self._target(t)[idx])
         X, y = np.vstack(Xs), np.concatenate(ys)
 
         cat = np.zeros(X.shape[1], dtype=bool)
@@ -98,11 +117,25 @@ class Auditor:
         self.model_.fit(X, y)
         return self
 
+    def _target(self, t: AuditTable) -> np.ndarray:
+        err = t.rows["err"].to_numpy(np.float32)
+        if self.smooth_k:
+            err = smooth_over_neighbours(t, err, self.smooth_k)
+        if self.target == "log":
+            return np.log1p(err)
+        # rank within each gene, across all models, so scores stay comparable
+        # between models (the router needs that)
+        return pd.Series(err).groupby(t.rows["gene"].to_numpy()).rank(pct=True).to_numpy(np.float32)
+
     # ------------------------------------------------------------------- score
     def score(self, table: AuditTable, batch: int = 500_000) -> np.ndarray:
         """Predicted error for every row of the table (higher = trust less)."""
         out = np.empty(len(table.rows), dtype=np.float32)
         for s in range(0, len(table.rows), batch):
             idx = np.arange(s, min(s + batch, len(table.rows)))
-            out[idx] = np.expm1(self.model_.predict(self._design(table, idx)))
+            out[idx] = self.model_.predict(self._design(table, idx))
+        if self.target == "log":
+            out = np.expm1(out)
+        if self.post_smooth:
+            out = smooth_over_neighbours(table, out, self.smooth_k or 6)
         return out

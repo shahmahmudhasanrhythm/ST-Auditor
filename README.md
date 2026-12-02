@@ -62,23 +62,21 @@ ResNet-50 image features. Leave-one-organ-out: for each organ, the auditor is tr
 
 ### Synthetic organs
 
-> ⚠️ **These are synthetic results.** They show that the pipeline works and that it finds failure modes that were planted on purpose. The real test is HEST-Benchmark (next section).
+> ⚠️ **Synthetic data** only shows that the pipeline works and finds failures planted on purpose.
 
-Five synthetic organs, leave-one-organ-out: the auditor is trained on 4 organs and tested on the 5th.
+On 5 synthetic organs (leave-one-organ-out), the current auditor reaches within-gene AUROC 0.600. A cheating score that knows the true tissue regions reaches about 0.60, so the auditor gets close to what is achievable. It beats predicted level on 5 of 5 organs. Details: [`results/synthetic/report.md`](results/synthetic/report.md).
 
-| trust score | within-gene AUROC ↑ | AURC gain ↑ | error of top-50% kept ↓ |
-|---|---|---|---|
-| **ST-Auditor** | **0.593** | **0.175** | **0.898** |
-| neighbour residual (kNN local error) | 0.550 | 0.091 | 0.947 |
-| model disagreement (ensemble) | 0.543 | 0.067 | 0.957 |
-| predicted level (the NeurIPS bar) | 0.506 | −0.040 | 1.004 |
-| random | 0.500 | 0.000 | 1.000 |
+## What's new in v0.2
 
-Most spot-level error is counting noise that nothing can predict. Even a cheating score that knows the true tissue regions only reaches AUROC 0.603, so **the auditor gets about 90% of what is achievable on an organ it never saw.**
+Each upgrade can be switched on or off. Their default settings were fixed *before* running them on real data, and every run prints an ablation table so the effect of each one is measured, not assumed.
 
-**What doesn't work yet:** routing each spot to the model the auditor trusts most does *not* beat a simple average of the models. See [`results/synthetic/report.md`](results/synthetic/report.md).
-
-<p align="center"><img src="results/synthetic/auroc.png" width="48%"> <img src="results/synthetic/risk_coverage.png" width="48%"></p>
+- **Smoothed target:** the auditor learns from the error averaged over each spot's 6 neighbours. Single-spot error is mostly counting noise.
+- **Rank target:** the auditor learns each error's rank within its gene, which is exactly how it is judged.
+- **Smoothed trust map:** final scores are averaged over neighbouring spots.
+- **A fairer bar:** the auditor must also beat a *smoothed* predicted level, so any gain can't come from smoothing alone.
+- **Trust-weighted ensemble** (`auditor_weighted`): models are averaged with weights from the auditor. On synthetic data it beats the plain average on all 5 organs (small gains).
+- **Official HEST Pearson:** correlation is computed per held-out patient fold, then averaged, as the benchmark does.
+- **Pathology encoders:** `--encoder uni` and `--encoder hoptimus0` (both need Hugging Face access).
 
 ## Run it
 
