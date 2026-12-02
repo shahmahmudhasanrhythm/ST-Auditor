@@ -39,22 +39,26 @@ Because of that, **one auditor trained on some organs can audit a new organ with
 
 ## Results so far
 
-### First real run: HEST-Benchmark (preliminary)
+### Real data: all 10 HEST-Benchmark organs
 
-Three organs (breast IDC, prostate PRAD, colon COAD). ResNet-50 image features. Leave-one-organ-out: the auditor is trained on two organs and audits the third, which it has never seen.
+ResNet-50 image features. Leave-one-organ-out: for each organ, the auditor is trained on the other 9 and audits the one it has never seen. 95% confidence intervals come from resampling genes. Full report: [`results/hest_resnet50/report.md`](results/hest_resnet50/report.md).
 
-| trust score | within-gene AUROC ↑ | AURC gain ↑ | error of top-50% kept ↓ |
+| trust score (mean over 10 organs) | within-gene AUROC ↑ | AURC gain ↑ | error of top-50% kept ↓ |
 |---|---|---|---|
-| **ST-Auditor** | **0.647** | **0.315** | **0.795** |
-| predicted level (the NeurIPS bar) | 0.612 | 0.212 | 0.837 |
-| neighbour residual | 0.584 | 0.162 | 0.897 |
-| knn distance (out-of-distribution) | 0.584 | 0.189 | 0.885 |
-| model disagreement | 0.566 | 0.119 | 0.924 |
+| **ST-Auditor** | **0.662** | **0.372** | **0.786** |
+| predicted level (the NeurIPS bar) | 0.636 | 0.307 | 0.815 |
+| abs. predicted z-score | 0.578 | 0.018 | 0.993 |
+| neighbour residual | 0.571 | 0.163 | 0.914 |
+| model disagreement | 0.562 | 0.107 | 0.938 |
 | random | 0.500 | 0.000 | 1.000 |
 
-On real tissue, "predicted level" is the strongest simple baseline, which matches the NeurIPS finding. The auditor still beats it on every metric: about 50% more AURC gain.
-
-**Caveats:** only 3 organs and one run, the predictors use generic ResNet-50 features, and there are no confidence intervals yet. The all-organ run, with per-organ 95% confidence intervals, is next.
+- **Pooled over all organs,** the auditor beats predicted level by +0.026 AUROC [95% CI +0.018, +0.034] and +0.065 AURC gain [+0.050, +0.078].
+- **Per organ:** it wins (CI above 0) on 6 of 10 (COAD, IDC, LUNG, LYMPH_IDC, PRAD, SKCM), ties on 3 (CCRCC, HCC, READ), and loses on PAAD.
+- **Routing doesn't help yet:** using the auditor to pick a model per spot lowers absolute error in 5 of 10 organs, but never beats a plain average of the models on correlation.
+- **Limitations:**
+  - With ResNet-50 features, the audited predictors are weak; in 4 organs their mean per-gene correlation is near zero or negative.
+  - Several organs have only 2 patients.
+  - It's one seed and one image encoder.
 
 ### Synthetic organs
 
