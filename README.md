@@ -1,11 +1,13 @@
-# ST-Auditor
+<p align="center"><img src="docs/card.png" alt="ST-Auditor" width="100%"></p>
+
+<p align="center">
+  <a href="https://github.com/shahmahmudhasanrhythm/ST-Auditor/actions/workflows/tests.yml"><img src="https://github.com/shahmahmudhasanrhythm/ST-Auditor/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
+  <img src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/license-MIT-5eead4" alt="MIT license">
+  <img src="https://img.shields.io/badge/status-research%20prototype-a78bfa" alt="research prototype">
+</p>
 
 **A model that learns where *other* AI models are wrong when they predict gene expression from H&E slides.**
-
-[![tests](https://github.com/shahmahmudhasanrhythm/ST-Auditor/actions/workflows/tests.yml/badge.svg)](https://github.com/shahmahmudhasanrhythm/ST-Auditor/actions/workflows/tests.yml)
-![python](https://img.shields.io/badge/python-3.10%2B-blue)
-![license](https://img.shields.io/badge/license-MIT-green)
-![status](https://img.shields.io/badge/status-research%20prototype-orange)
 
 ## The problem
 
